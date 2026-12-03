@@ -1,5 +1,6 @@
 import { getHeapStatistics } from "node:v8";
 import { supabaseAdmin } from "@/lib/supabase";
+import { FROZEN, frozenSnapshot } from "@/lib/frozen";
 import { championRole, itemCategory, resolveAugment } from "@/lib/gameData";
 import { getPatchContext, patchedKey } from "@/lib/patches";
 import {
@@ -96,6 +97,9 @@ export async function readSnapshot<K extends keyof SnapshotPayloads>(
   const storageKey = patch ? patchedKey(SNAPSHOT_KEYS[key], patch) : SNAPSHOT_KEYS[key];
   const stored = await readSnapshotRaw(storageKey);
   if (stored !== null) return stored as SnapshotPayloads[K];
+  // Site figé : plus de base pour recalculer. Un snapshot manquant est un
+  // export incomplet, pas une page à reconstruire.
+  if (FROZEN) throw new Error(`[frozen] snapshot "${storageKey}" absent de data/frozen`);
   console.warn(`[stats] snapshot "${storageKey}" absent — calcul direct (le cron a-t-il tourné ?)`);
   // Le repli doit calculer sur le MÊME périmètre que le snapshot manquant,
   // sinon une page afficherait tout l'historique là où elle annonce un patch.
@@ -158,6 +162,9 @@ export async function readChampionDetailSnapshot(
   if (stored !== null) {
     return withMissingLists(stored as NonNullable<Awaited<ReturnType<typeof getChampionDetail>>>);
   }
+  // Figé : un champion sans snapshot n'a pas de page (même rendu qu'un
+  // champion jamais vu en jeu).
+  if (FROZEN) return null;
   console.warn(`[stats] snapshot champion "${storageKey}" absent — calcul direct`);
   const compute = () => getChampionDetail(championIdLower, augmentRarity, itemCategory);
   if (!patch) return compute();
@@ -165,6 +172,7 @@ export async function readChampionDetailSnapshot(
 }
 
 async function readSnapshotRaw(key: string): Promise<unknown | null> {
+  if (FROZEN) return frozenSnapshot(key);
   if (!supabaseAdmin) return null;
   const { data, error } = await supabaseAdmin
     .from("stats_snapshots")

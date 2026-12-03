@@ -6,6 +6,7 @@ import { StatsTable, type StatsRow } from "@/components/StatsTable";
 import { resolveChampion } from "@/lib/gameData";
 import { PageHeader } from "@/components/PageHeader";
 import { HeadlineRow, HeaderAside } from "@/components/HeadlineRow";
+import { FROZEN } from "@/lib/frozen";
 
 // Stats servies depuis un snapshot pré-calculé (lib/statsSnapshot.ts) : la page
 // est mise en cache et régénérée périodiquement au lieu d'agréger toute la base
@@ -70,8 +71,10 @@ export default async function LeaderboardPage() {
         >
           <p className="mt-2 text-small text-muted">
             Top <span className="tabular-nums text-secondary">{players.length}</span> of{" "}
-            <span className="tabular-nums text-secondary">{formatCount(totalRanked)}</span> ranked. Search any
-            player to see their exact rank, wherever they sit.
+            <span className="tabular-nums text-secondary">{formatCount(totalRanked)}</span> ranked.{" "}
+            {FROZEN
+              ? "The leaderboard is archived: these are the final standings."
+              : "Search any player to see their exact rank, wherever they sit."}
           </p>
         </PageHeader>
       </HeadlineRow>

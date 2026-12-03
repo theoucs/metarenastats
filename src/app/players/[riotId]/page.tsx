@@ -14,6 +14,7 @@ import { RankBadge } from "@/components/RankBadge";
 import { StatPill, top1Color, top3Color, avgPlacementColor, formatCount } from "@/lib/statsDisplay";
 import { StatsTable, type StatsRow } from "@/components/StatsTable";
 import { MatchCard } from "@/components/MatchCard";
+import { FROZEN, frozenPlayer, frozenLabel } from "@/lib/frozen";
 
 export const dynamic = "force-dynamic";
 
@@ -28,13 +29,21 @@ export default async function PlayerPage({
   // partagé, l'historique du navigateur ou une URL tapée à la main.
   const riotId = normalizeRiotId(decodeURIComponent(rawParam)) ?? decodeURIComponent(rawParam);
 
-  const result = await searchPlayerMatches(riotId, clientIpFrom(await headers()));
+  // Site figé : ni Riot ni la base. Seuls les joueurs du classement publié
+  // ont été exportés (scripts/freeze.ts), avec ce que leur page montrait déjà.
+  const frozen = FROZEN ? frozenPlayer(riotId) : null;
+  const result: Awaited<ReturnType<typeof searchPlayerMatches>> = FROZEN
+    ? { ok: false, status: 410, error: "" }
+    : await searchPlayerMatches(riotId, clientIpFrom(await headers()));
 
   let puuid: string | null = null;
   let displayRiotId = riotId;
   let liveError: string | null = null;
 
-  if (result.ok) {
+  if (FROZEN) {
+    puuid = frozen?.puuid ?? null;
+    displayRiotId = frozen?.riotId ?? riotId;
+  } else if (result.ok) {
     puuid = result.account.puuid;
     displayRiotId = `${result.account.gameName}#${result.account.tagLine}`;
   } else {
@@ -54,7 +63,9 @@ export default async function PlayerPage({
       <div className="mx-auto max-w-6xl px-4 py-8 text-center sm:px-6 sm:py-12">
         <h1 className="font-display text-h1 font-semibold tracking-tight text-primary">{riotId}</h1>
         <div className="mt-8 rounded-lg border border-subtle bg-raised/40 p-10 text-secondary">
-          {liveError ?? "Player not found."}
+          {FROZEN
+            ? `This player isn't in the archive. MetArenaStats stopped collecting matches on ${frozenLabel().date}, and only the top ${"1,000"} of its leaderboard were kept.`
+            : (liveError ?? "Player not found.")}
         </div>
       </div>
     );
@@ -64,11 +75,9 @@ export default async function PlayerPage({
   // joué : c'est l'avatar qu'il a lui-même choisi, et il reste stable quand ses
   // stats bougent. L'appel vit sur le host `euw1`, dont le compteur de débit est
   // distinct de celui d'`europe` — il ne ralentit donc pas la recherche.
-  const [profile, summoner, rank] = await Promise.all([
-    getPlayerProfile(puuid),
-    fetchSummonerProfile(puuid),
-    getPlayerRank(puuid),
-  ]);
+  const [profile, summoner, rank] = frozen
+    ? [frozen.profile, null, frozen.rank]
+    : await Promise.all([getPlayerProfile(puuid), fetchSummonerProfile(puuid), getPlayerRank(puuid)]);
   const topChampion = profile.champions[0];
   const topChampionInfo = topChampion ? resolveChampion(topChampion.champion) : undefined;
 
@@ -170,7 +179,12 @@ export default async function PlayerPage({
             — the banner is `position: relative`, which paints above
             non-positioned siblings regardless of DOM order. */}
         <div className="relative z-10 -mt-8">
-          {liveError && (
+          {FROZEN && (
+            <p className="mt-4 rounded-lg border border-subtle bg-raised/40 px-4 py-2.5 text-small text-secondary">
+              Archived profile: match collection stopped on {frozenLabel().date}, so these numbers no longer change.
+            </p>
+          )}
+          {!FROZEN && liveError && (
             <p className="mt-4 rounded-lg border border-[color:var(--warning-border)] bg-[color:var(--warning-muted)] px-4 py-2.5 text-small text-warning">
               Couldn&apos;t refresh from Riot right now: {liveError} Showing previously saved data.
             </p>
@@ -219,9 +233,11 @@ export default async function PlayerPage({
                     </div>
                   ) : (
                     <p className="mt-4 rounded-lg border border-subtle bg-raised/20 p-3 text-small text-muted">
-                      {result.ok
-                        ? "No recent Arena games found."
-                        : "Live match history is unavailable right now."}
+                      {FROZEN
+                        ? "Match history isn't part of the archive: only the season totals were kept."
+                        : result.ok
+                          ? "No recent Arena games found."
+                          : "Live match history is unavailable right now."}
                     </p>
                   )}
                 </div>

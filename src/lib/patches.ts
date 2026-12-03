@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase";
+import { FROZEN, frozenPatches } from "@/lib/frozen";
 
 /**
  * Quel patch le site montre, et lequel il propose en second.
@@ -80,6 +81,7 @@ const EMPTY: PatchContext = {
  * que le serveur avait au moment de la partie.
  */
 export const getPatchContext = cache(async function getPatchContext(): Promise<PatchContext> {
+  if (FROZEN) return frozenPatches();
   if (!supabaseAdmin) return EMPTY;
 
   // Une seconde chance avant d'abandonner : l'échec observé est un dépassement

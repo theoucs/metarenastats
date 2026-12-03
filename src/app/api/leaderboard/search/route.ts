@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { toStat } from "@/lib/aggregate";
 import { resolveChampion } from "@/lib/gameData";
+import { FROZEN, frozenSnapshot } from "@/lib/frozen";
 
 /**
  * Cherche un joueur dans TOUT le classement, pas seulement dans le millier
@@ -27,7 +28,31 @@ const MAX_RESULTS = 25;
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams.get("q")?.trim() ?? "";
   // Deux caractères, sinon la moitié du classement remonte.
-  if (query.length < 2 || !supabaseAdmin) return NextResponse.json({ players: [] });
+  if (query.length < 2) return NextResponse.json({ players: [] });
+
+  // Site figé : seul le classement publié (top 1 000) existe encore, avec les
+  // champions déjà résolus par la publication.
+  if (FROZEN) {
+    const q = query.toLowerCase();
+    const board = frozenSnapshot("leaderboard") as {
+      players: { puuid: string; riotId: string; tier: string; position: number; mmr: number;
+        teammateMmr: number | null; opponentMmr: number | null; topChampions?: string[];
+        games: number; top3Rate: number; top1Rate: number; avgPlacement: number }[];
+    } | null;
+    const players = (board?.players ?? [])
+      .filter((p) => p.riotId.toLowerCase().includes(q))
+      .slice(0, MAX_RESULTS)
+      .map(({ topChampions, ...p }) => ({
+        ...p,
+        playRate: 0,
+        champions: (topChampions ?? []).map((name) => {
+          const info = resolveChampion(name);
+          return { id: info?.id ?? name, name: info?.name ?? name, iconUrl: info?.iconUrl };
+        }),
+      }));
+    return NextResponse.json({ players });
+  }
+  if (!supabaseAdmin) return NextResponse.json({ players: [] });
 
   // `%` et `_` sont les jokers de LIKE : un joueur dont le pseudo en contient
   // ferait autrement une recherche qui ne veut plus rien dire.

@@ -4,7 +4,7 @@ Statistics for **League of Legends: Arena** — champion, item, augment and team
 tier lists, per-champion build pages, and a player ladder, all computed from matches
 crawled continuously from the Riot API.
 
-**Live: [metarenastats.tblabs.dev](https://metarenastats.tblabs.dev)**
+**Live: [metarenastats.tblabs.dev](https://metarenastats.tblabs.dev)** (archived on 3 December 2026, see *Archive* below)
 
 ![Champion tier list](docs/screenshot.png)
 
@@ -162,3 +162,17 @@ English.
 
 Not endorsed by Riot Games. League of Legends and Riot Games are trademarks or registered
 trademarks of Riot Games, Inc.
+
+## Archive (December 2026)
+
+Match collection stopped when the Riot development key expired, so the database no longer
+changed while the site kept recomputing it every hour. The site is now **frozen**:
+[`scripts/freeze.ts`](scripts/freeze.ts) exported everything the pages read (the 364
+snapshots, the patch list, and the 1,000 players of the published leaderboard, about 18 MB
+of JSON in `data/frozen/`), and with `MAR_FROZEN=1` no page touches Postgres or the Riot API
+any more ([`src/lib/frozen.ts`](src/lib/frozen.ts)). Every number on the site is the one it
+showed on the day it was frozen.
+
+To bring it back to life: unset `MAR_FROZEN`, restore the Supabase variables and re-enable
+the two GitHub workflows.
+
